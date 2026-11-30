@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AY Trades Journal</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1120;color:#e5e7eb;font-family:Arial,sans-serif}
+header{padding:22px;background:#111827;border-bottom:1px solid #263244}
+header h1{margin:0;color:#4ade80;font-size:25px}
+header p{color:#9ca3af;font-size:13px}
+main{padding:16px;max-width:1000px;margin:auto}
+.card{background:#111827;border:1px solid #253247;border-radius:14px;padding:16px;margin-bottom:15px}
+h2{font-size:17px;margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{background:#0b1220;padding:14px;border-radius:10px}
+.stat small{color:#9ca3af;display:block;margin-bottom:8px}
+.stat strong{font-size:22px}
+.green{color:#4ade80}
+.red{color:#fb7185}
+input,select,button{width:100%;padding:12px;margin:5px 0;background:#0b1220;color:white;border:1px solid #334155;border-radius:8px;font-size:14px}
+button{background:#16a34a;border:none;font-weight:bold;cursor:pointer}
+button.secondary{background:#263244}
+button.danger{background:#991b1b}
+label{font-size:12px;color:#9ca3af}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:10px;border-bottom:1px solid #263244;text-align:left}
+.tablewrap{overflow-x:auto}
+nav{display:flex;gap:8px;overflow-x:auto;padding:10px}
+nav button{min-width:110px}
+.hidden{display:none}
+canvas{width:100%;height:200px}
+footer{text-align:center;padding:25px;color:#64748b;font-size:12px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>AY Trades Journal</h1>
+<p>Review your trading history. Measure your progress.</p>
+</header>
+
+<nav>
+<button onclick="show('dashboard')">Dashboard</button>
+<button onclick="show('add')">Add Trade</button>
+<button onclick="show('history')">History</button>
+<button onclick="show('analysis')">Analysis</button>
+</nav>
+
+<main>
+
+<section id="dashboard">
+<div class="card">
+<h2>Performance Dashboard</h2>
+<div class="grid">
+<div class="stat"><small>Total Trades</small><strong id="total">0</strong></div>
+<div class="stat"><small>Win Rate</small><strong id="winrate">0%</strong></div>
+<div class="stat"><small>Total P/L</small><strong id="pnl">0</strong></div>
+<div class="stat"><small>Profit Factor</small><strong id="pf">0</strong></div>
+<div class="stat"><small>Winning Trades</small><strong id="wins">0</strong></div>
+<div class="stat"><small>Losing Trades</small><strong id="losses">0</strong></div>
+<div class="stat"><small>Average Win</small><strong id="avgwin">0</strong></div>
+<div class="stat"><small>Average Loss</small><strong id="avgloss">0</strong></div>
+<div class="stat"><small>Current Streak</small><strong id="streak">0</strong></div>
+<div class="stat"><small>Best Win Streak</small><strong id="beststreak">0</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>Equity Curve</h2>
+<canvas id="chart"></canvas>
+</div>
+</section>
+
+<section id="add" class="hidden">
+<div class="card">
+<h2>Record a Trade</h2>
+<label>Date</label>
+<input type="date" id="date">
+<label>Instrument</label>
+<input id="symbol" placeholder="EURUSD, XAUUSD...">
+<label>Direction</label>
+<select id="direction">
+<option>Buy</option>
+<option>Sell</option>
+</select>
+<label>Strategy</label>
+<input id="strategy" placeholder="Your setup">
+<label>Result</label>
+<select id="result">
+<option value="win">Win</option>
+<option value="loss">Loss</option>
+<option value="be">Breakeven</option>
+</select>
+<label>Profit / Loss Amount</label>
+<input type="number" id="amount" step="0.01" placeholder="Enter signed amount">
+<label>Notes</label>
+<input id="notes" placeholder="Trade notes">
+<button onclick="addTrade()">Save Trade</button>
+</div>
+</section>
+
+<section id="history" class="hidden">
+<div class="card">
+<h2>Trade History</h2>
+<input id="filter" placeholder="Search instrument..." oninput="render()">
+<div class="tablewrap">
+<table>
+<thead><tr><th>Date</th><th>Pair</th><th>Direction</th><th>Result</th><th>P/L</th><th></th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+<button class="secondary" onclick="exportData()">Export CSV</button>
+<button class="secondary" onclick="backup()">Backup JSON</button>
+<button class="danger" onclick="clearAll()">Delete All Trades</button>
+</div>
+</section>
+
+<section id="analysis" class="hidden">
+<div class="card">
+<h2>Performance Analysis</h2>
+<label>Month</label>
+<input type="month" id="month" onchange="render()">
+<div class="grid">
+<div class="stat"><small>Monthly P/L</small><strong id="monthpnl">0</strong></div>
+<div class="stat"><small>Monthly Trades</small><strong id="monthtrades">0</strong></div>
+<div class="stat"><small>Monthly Wins</small><strong id="monthwins">0</strong></div>
+<div class="stat"><small>Monthly Win Rate</small><strong id="monthrate">0%</strong></div>
+</div>
+</div>
+</section>
+
+</main>
+
+<footer>AY Trades Journal • Personal recordkeeping tool</footer>
+
+<script>
+let trades=JSON.parse(localStorage.getItem("ayTrades")||"[]");
+
+document.getElementById("date").value=new Date().toISOString().slice(0,10);
+
+function show(id){
+document.querySelectorAll("main section").forEach(s=>s.classList.add("hidden"));
+document.getElementById(id).classList.remove("hidden");
+render();
+}
+
+function addTrade(){
+let amount=Number(document.getElementById("amount").value);
+let result=document.getElementById("result").value;
+
+if(result==="win" && amount<=0){
+alert("Enter a positive amount for a win.");
+return;
+}
+if(result==="loss" && amount>=0){
+alert("Enter a negative amount for a loss.");
+return;
+}
+if(result==="be")amount=0;
+
+let t={
+id:Date.now(),
+date:document.getElementById("date").value,
+symbol:document.getElementById("symbol").value.toUpperCase(),
+direction:document.getElementById("direction").value,
+strategy:document.getElementById("strategy").value,
+result:result,
+amount:amount,
+notes:document.getElementById("notes").value
+};
+
+if(!t.date||!t.symbol){
+alert("Enter a date and instrument.");
+return;
+}
+
+trades.push(t);
+save();
+alert("Trade saved!");
+
+document.getElementById("symbol").value="";
+document.getElementById("strategy").value="";
+document.getElementById("amount").value="";
+document.getElementById("notes").value="";
+show("dashboard");
+}
+
+function save(){
+localStorage.setItem("ayTrades",JSON.stringify(trades));
+}
+
+function money(n){
+return n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+function render(){
+let sorted=[...trades].sort((a,b)=>a.date.localeCompare(b.date));
+let wins=sorted.filter(t=>t.amount>0);
+let losses=sorted.filter(t=>t.amount<0);
+let pnl=sorted.reduce((s,t)=>s+t.amount,0);
+let total=sorted.length;
+let winrate=total?wins.length/total*100:0;
+let gw=wins.reduce((s,t)=>s+t.amount,0);
+let gl=Math.abs(losses.reduce((s,t)=>s+t.amount,0));
+let pf=gl?gw/gl:(gw?Infinity:0);
+
+document.getElementById("total").textContent=total;
+document.getElementById("winrate").textContent=winrate.toFixed(1)+"%";
+document.getElementById("pnl").textContent=money(pnl);
+document.getElementById("pnl").className=pnl>=0?"green":"red";
+document.getElementById("pf").textContent=pf===Infinity?"∞":pf.toFixed(2);
+document.getElementById("wins").textContent=wins.length;
+document.getElementById("losses").textContent=losses.length;
+document.getElementById("avgwin").textContent=money(wins.length?gw/wins.length:0);
+document.getElementById("avgloss").textContent=money(losses.length?gl/losses.length:0);
+
+let streak=0,best=0,currentType="";
+for(let t of sorted){
+if(t.result==="be")continue;
+if(t.result===currentType)streak++;
+else{currentType=t.result;streak=1;}
+if(currentType==="win")best=Math.max(best,streak);
+}
+let last=sorted.slice().reverse().find(t=>t.result!=="be");
+let cur=0,typ="";
+if(last){
+typ=last.result;
+for(let t of sorted.slice().reverse()){
+if(t.result==="be")continue;
+if(t.result!==typ)break;
+cur++;
+}
+}
+document.getElementById("streak").textContent=cur+" "+(typ==="win"?"Wins":typ==="loss"?"Losses":"");
+document.getElementById("beststreak").textContent=best;
+
+let filt=document.getElementById("filter").value.toLowerCase();
+let list=[...trades].sort((a,b)=>b.date.localeCompare(a.date));
+document.getElementById("rows").innerHTML=list.filter(t=>t.symbol.toLowerCase().includes(filt)).map(t=>
+`<tr>
+<td>${t.date}</td>
+<td>${t.symbol}</td>
+<td>${t.direction}</td>
+<td>${t.result}</td>
+<td class="${t.amount>=0?'green':'red'}">${money(t.amount)}</td>
+<td><button class="danger" onclick="del(${t.id})">X</button></td>
+</tr>`).join("");
+
+let month=document.getElementById("month").value;
+let mt=trades.filter(t=>month&&t.date.startsWith(month));
+let mp=mt.reduce((s,t)=>s+t.amount,0);
+let mw=mt.filter(t=>t.amount>0).length;
+document.getElementById("monthpnl").textContent=money(mp);
+document.getElementById("monthtrades").textContent=mt.length;
+document.getElementById("monthwins").textContent=mw;
+document.getElementById("monthrate").textContent=mt.length?(mw/mt.length*100).toFixed(1)+"%":"0%";
+draw(sorted);
+}
+
+function del(id){
+if(confirm("Delete this trade?")){
+trades=trades.filter(t=>t.id!==id);
+save();
+render();
+}
+}
+
+function clearAll(){
+if(confirm("Delete ALL journal entries?")){
+trades=[];
+save();
+render();
+}
+}
+
+function exportData(){
+let header="Date,Symbol,Direction,Strategy,Result,Amount,Notes\n";
+let body=trades.map(t=>[t.date,t.symbol,t.direction,t.strategy,t.result,t.amount,t.notes].map(v=>'"'+String(v||"").replace(/"/g,'""')+'"').join(",")).join("\n");
+download("ay-trades.csv",header+body);
+}
+
+function backup(){
+download("ay-trades-backup.json",JSON.stringify(trades,null,2));
+}
+
+function download(name,data){
+let a=document.createElement("a");
+a.href=URL.createObjectURL(new Blob([data],{type:"text/plain"}));
+a.download=name;
+a.click();
+URL.revokeObjectURL(a.href);
+}
+
+function draw(sorted){
+let c=document.getElementById("chart");
+let ctx=c.getContext("2d");
+let dpr=window.devicePixelRatio||1;
+let w=c.clientWidth,h=200;
+c.width=w*dpr;c.height=h*dpr;
+ctx.scale(dpr,dpr);
+ctx.clearRect(0,0,w,h);
+
+if(!sorted.length){
+ctx.fillStyle="#9ca3af";
+ctx.fillText("Record trades to see your equity curve",20,80);
+return;
+}
+
+let values=[0];
+sorted.forEach(t=>values.push(values[values.length-1]+t.amount));
+let min=Math.min(...values),max=Math.max(...values);
+if(min===max){min-=1;max+=1;}
+let pad=20;
+let x=i=>pad+(w-2*pad)*i/(values.length-1||1);
+let y=v=>h-pad-(h-2*pad)*(v-min)/(max-min);
+
+ctx.strokeStyle="#4ade80";
+ctx.lineWidth=2;
+ctx.beginPath();
+values.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));
+ctx.stroke();
+
+ctx.fillStyle="#9ca3af";
+ctx.font="12px Arial";
+ctx.fillText("P/L: "+money(values[values.length-1]),10,15);
+}
+
+render();
+</script>
+</body>
+</html>
